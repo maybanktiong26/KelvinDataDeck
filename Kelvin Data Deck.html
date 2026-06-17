@@ -1,0 +1,1034 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes">
+    <title>KDD · 无密码实时同步</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/2.16.105/pdf.min.js">
+    </script>
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2">
+    </script>
+    <style>
+        * {
+            box-sizing: border-box;
+            font-family: system-ui, 'Segoe UI', Roboto, sans-serif;
+        }
+        body {
+            background: #0f172a;
+            color: #e2e8f0;
+            margin: 0;
+            padding: 24px 20px;
+        }
+        .container {
+            max-width: 1400px;
+            margin: 0 auto;
+        }
+        .hero {
+            background: linear-gradient(135deg, #1e293b, #0f172a);
+            border-radius: 28px;
+            padding: 20px 28px;
+            margin-bottom: 28px;
+            border: 1px solid #334155;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            flex-wrap: wrap;
+        }
+        h1 {
+            margin: 0 0 6px;
+            font-size: 1.6rem;
+            letter-spacing: -0.3px;
+        }
+        .badge {
+            font-size: 0.7rem;
+            background: #3b82f6;
+            padding: 2px 10px;
+            border-radius: 40px;
+            margin-left: 10px;
+            vertical-align: middle;
+        }
+        .btn-group {
+            display: flex;
+            gap: 10px;
+            flex-wrap: wrap;
+            align-items: center;
+        }
+        .btn {
+            border: none;
+            padding: 8px 20px;
+            border-radius: 40px;
+            color: white;
+            cursor: pointer;
+            font-weight: 600;
+            transition: 0.15s;
+        }
+        .btn:hover {
+            transform: scale(1.02);
+            filter: brightness(1.1);
+        }
+        .btn-clear {
+            background: #b91c1c;
+        }
+        .btn-export {
+            background: #0e6ba8;
+        }
+        .btn-import {
+            background: #2d7a5e;
+        }
+        .btn-refresh {
+            background: #f59e0b;
+            color: #0f172a;
+        }
+        .upload-area {
+            background: #1e293b;
+            border: 2px dashed #3b4b6e;
+            border-radius: 24px;
+            padding: 40px;
+            text-align: center;
+            margin-bottom: 28px;
+            transition: background 0.2s;
+        }
+        .upload-area label {
+            background: #3b82f6;
+            border: none;
+            padding: 14px 40px;
+            border-radius: 60px;
+            color: white;
+            font-weight: bold;
+            font-size: 1.1rem;
+            cursor: pointer;
+            display: inline-block;
+            margin-top: 12px;
+        }
+        .upload-area label:hover {
+            background: #2563eb;
+        }
+        .config-section {
+            background: #1e293b;
+            border-radius: 20px;
+            padding: 16px 24px;
+            margin-bottom: 28px;
+            border: 1px solid #334155;
+            display: flex;
+            flex-wrap: wrap;
+            gap: 12px;
+            align-items: center;
+        }
+        .config-section .hint {
+            font-size: 0.75rem;
+            color: #94a3b8;
+        }
+        .status-dot {
+            display: inline-block;
+            width: 10px;
+            height: 10px;
+            border-radius: 50%;
+            margin-right: 6px;
+        }
+        .status-dot.online {
+            background: #4ade80;
+        }
+        .status-dot.offline {
+            background: #6b7280;
+        }
+        .status-dot.connecting {
+            background: #facc15;
+            animation: pulse 1s infinite;
+        }
+        @keyframes pulse {
+            0%,
+            100% {
+                opacity: 1;
+                transform: scale(1);
+            }
+            50% {
+                opacity: 0.5;
+                transform: scale(0.9);
+            }
+        }
+
+        .global-search {
+            background: #1e293b;
+            border-radius: 28px;
+            padding: 16px 24px;
+            margin-bottom: 28px;
+            display: flex;
+            gap: 12px;
+            flex-wrap: wrap;
+            align-items: center;
+        }
+        .global-search input {
+            flex: 3;
+            padding: 14px 20px;
+            border-radius: 40px;
+            border: none;
+            background: #0f172a;
+            color: white;
+            font-size: 1rem;
+            outline: none;
+            border: 1px solid #334155;
+            min-width: 160px;
+        }
+        .global-search input:focus {
+            border-color: #60a5fa;
+        }
+        .global-search button {
+            background: #3b82f6;
+            border: none;
+            padding: 12px 24px;
+            border-radius: 40px;
+            font-weight: bold;
+            cursor: pointer;
+            color: white;
+        }
+        .global-search button:hover {
+            background: #2563eb;
+        }
+        .btn-outline {
+            background: transparent;
+            border: 1px solid #3b82f6;
+            color: #e2e8f0;
+        }
+        .btn-outline:hover {
+            background: #3b82f622;
+        }
+
+        .result-stats {
+            background: #0f172a;
+            border-radius: 20px;
+            padding: 12px 20px;
+            margin-bottom: 20px;
+            display: inline-block;
+            border: 1px solid #334155;
+        }
+        .customer-card {
+            background: #0f172a;
+            border-radius: 20px;
+            padding: 18px;
+            margin-bottom: 16px;
+            border: 1px solid #334155;
+        }
+        .customer-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            flex-wrap: wrap;
+            margin-bottom: 12px;
+            padding-bottom: 8px;
+            border-bottom: 1px solid #334155;
+        }
+        .customer-name {
+            font-size: 1.2rem;
+            font-weight: 700;
+            color: #facc15;
+        }
+        .batch-source {
+            font-size: 0.7rem;
+            background: #3b82f6;
+            padding: 2px 10px;
+            border-radius: 20px;
+        }
+        .info-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+            gap: 12px;
+            margin: 12px 0;
+        }
+        .info-item {
+            display: flex;
+            align-items: baseline;
+            gap: 8px;
+            font-size: 0.85rem;
+            flex-wrap: wrap;
+        }
+        .info-label {
+            font-weight: 600;
+            color: #94a3b8;
+            min-width: 60px;
+        }
+        .doc-tag {
+            background: #065f46;
+            color: #a7f3d0;
+            border-radius: 20px;
+            padding: 4px 12px;
+            font-size: 0.7rem;
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+        }
+        .empty-state {
+            text-align: center;
+            padding: 60px 20px;
+            color: #94a3b8;
+        }
+        footer {
+            margin-top: 32px;
+            text-align: center;
+            font-size: 0.7rem;
+            color: #5e6f8d;
+        }
+        .highlight {
+            background-color: #facc1544;
+            border-radius: 4px;
+            padding: 0 2px;
+        }
+        .loading {
+            position: fixed;
+            bottom: 20px;
+            left: 20px;
+            background: #1e293b;
+            padding: 8px 16px;
+            border-radius: 40px;
+            border-left: 4px solid #3b82f6;
+            font-size: 0.8rem;
+            z-index: 1000;
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.4);
+        }
+        .toast {
+            position: fixed;
+            bottom: 28px;
+            left: 50%;
+            transform: translateX(-50%);
+            background: #0a1f2fdd;
+            backdrop-filter: blur(20px);
+            border: 1px solid cyan;
+            color: cyan;
+            padding: 10px 28px;
+            border-radius: 60px;
+            z-index: 2000;
+            font-size: 0.85rem;
+            opacity: 0;
+            visibility: hidden;
+            transition: opacity 0.3s, visibility 0.3s;
+        }
+        .toast.show {
+            opacity: 1;
+            visibility: visible;
+        }
+        .delete-batch-btn {
+            background: #b91c1c;
+            border: none;
+            border-radius: 20px;
+            padding: 2px 14px;
+            cursor: pointer;
+            color: white;
+            font-size: 0.75rem;
+        }
+        .delete-batch-btn:hover {
+            background: #dc2626;
+        }
+        @media (max-width: 700px) {
+            .hero {
+                flex-direction: column;
+                align-items: flex-start;
+                gap: 12px;
+            }
+            .global-search {
+                flex-direction: column;
+            }
+            .global-search input {
+                width: 100%;
+            }
+            .btn-group {
+                width: 100%;
+                justify-content: flex-start;
+            }
+        }
+    </style>
+</head>
+<body>
+    <!-- 主界面 -->
+    <div id="mainApp">
+        <div class="container">
+            <div class="hero">
+                <div>
+                    <h1>📄 KELVIN DATA DECK <span class="badge">全开放 · 实时同步</span></h1>
+                    <p style="margin:4px 0 0; font-size:0.85rem; color:#94a3b8;">
+                        PDF 解析 · 多设备共享 · 即时同步
+                    </p>
+                </div>
+                <div class="btn-group">
+                    <button id="exportBtn" class="btn btn-export">📤 导出</button>
+                    <button id="importBtn" class="btn btn-import">📥 导入</button>
+                    <button id="clearAllBtn" class="btn btn-clear">🗑️ 清空</button>
+                    <button id="refreshBtn" class="btn btn-refresh">🔄 刷新</button>
+                </div>
+            </div>
+
+            <div class="config-section">
+                <span style="font-weight:600;">☁️ 云端状态</span>
+                <span class="hint" id="syncStatus">
+                    <span class="status-dot offline" id="statusDot"></span>
+                    <span id="statusText">连接中…</span>
+                </span>
+                <span style="font-size:0.7rem; color:#94a3b8; margin-left:auto;">🌐 所有设备共享数据</span>
+            </div>
+
+            <div class="upload-area" id="dropArea">
+                <div style="font-size:1.2rem; margin-bottom:8px;">📂 拖拽 PDF 到这里，或点击下方按钮</div>
+                <div style="font-size:0.9rem; opacity:0.8; margin-bottom:16px;">
+                    (解析后自动存入云端，所有设备实时可见)
+                </div>
+                <label for="fileInput">📤 选择 PDF 文件</label>
+                <input type="file" id="fileInput" multiple accept="application/pdf" style="display:none;" />
+            </div>
+
+            <div class="global-search">
+                <input type="text" id="globalSearchInput" placeholder="🔍 搜索 姓名 / 身份证 / 电话 / 卡类型" autocomplete="off" />
+                <button id="searchBtn">搜索</button>
+                <button id="resetBtn" class="btn-outline">重置</button>
+            </div>
+
+            <div id="searchResults">
+                <div class="empty-state">✨ 上传 PDF 开始解析 · 数据自动同步所有设备</div>
+            </div>
+
+            <footer>✅ 无密码 · 所有数据实时同步 · 电脑上传，手机秒看</footer>
+            <div id="loadingMsg" class="loading" style="display:none;">⏳ 处理中...</div>
+            <input type="file" id="importFileInput" accept=".json" style="display:none;" />
+        </div>
+    </div>
+
+    <div id="toastMessage" class="toast"></div>
+
+    <script>
+        // ============================================================
+        //  🔐 Supabase 配置（您提供的）
+        // ============================================================
+        const SUPABASE_URL = 'https://oroxltyvnlvucuxufiek.supabase.co';
+        const SUPABASE_ANON = 'sb_publishable_KyJ5J6McFKkE3Pb3fbnUIg_up3G8H_Y';
+
+        // ============================================================
+        //  1. 全局状态
+        // ============================================================
+        let supabaseClient = null;
+        let supabaseEnabled = false;
+        let realtimeChannel = null;
+        let db = null;
+
+        // ============================================================
+        //  2. IndexedDB（本地备用缓存）
+        // ============================================================
+        const DB_NAME = 'KDD_HybridDB';
+        const STORE_NAME = 'batches';
+
+        function openDB() {
+            return new Promise((resolve, reject) => {
+                const request = indexedDB.open(DB_NAME, 1);
+                request.onupgradeneeded = (e) => {
+                    if (!e.target.result.objectStoreNames.contains(STORE_NAME)) {
+                        e.target.result.createObjectStore(STORE_NAME, { keyPath: 'id' });
+                    }
+                };
+                request.onsuccess = () => { db = request.result;
+                    resolve(db); };
+                request.onerror = () => reject(request.error);
+            });
+        }
+
+        async function getAllBatchesLocal() {
+            if (!db) await openDB();
+            return new Promise((res) => {
+                const tx = db.transaction([STORE_NAME], 'readonly');
+                const req = tx.objectStore(STORE_NAME).getAll();
+                req.onsuccess = () => res(req.result || []);
+                req.onerror = () => res([]);
+            });
+        }
+
+        async function saveBatchLocal(batch) {
+            if (!db) await openDB();
+            const tx = db.transaction([STORE_NAME], 'readwrite');
+            const store = tx.objectStore(STORE_NAME);
+            return new Promise((res, rej) => {
+                const req = store.put(batch);
+                req.onsuccess = () => res();
+                req.onerror = () => rej(req.error);
+            });
+        }
+
+        async function deleteBatchLocal(id) {
+            if (!db) await openDB();
+            const tx = db.transaction([STORE_NAME], 'readwrite');
+            const store = tx.objectStore(STORE_NAME);
+            return new Promise((res, rej) => {
+                const req = store.delete(id);
+                req.onsuccess = () => res();
+                req.onerror = () => rej(req.error);
+            });
+        }
+
+        async function clearAllLocal() {
+            if (!db) await openDB();
+            const tx = db.transaction([STORE_NAME], 'readwrite');
+            const store = tx.objectStore(STORE_NAME);
+            return new Promise((res, rej) => {
+                const req = store.clear();
+                req.onsuccess = () => res();
+                req.onerror = () => rej(req.error);
+            });
+        }
+
+        async function replaceAllLocal(newBatches) {
+            await clearAllLocal();
+            for (let batch of newBatches) await saveBatchLocal(batch);
+        }
+
+        // ============================================================
+        //  3. Supabase 云端操作
+        // ============================================================
+        async function getAllBatchesCloud() {
+            if (!supabaseEnabled || !supabaseClient) return null;
+            try {
+                const { data, error } = await supabaseClient
+                    .from('batches')
+                    .select('*')
+                    .order('upload_time', { ascending: false });
+                if (error) {
+                    console.warn('☁️ 云端获取失败:', error.message);
+                    return null;
+                }
+                return data || [];
+            } catch (e) {
+                console.warn('☁️ 请求异常:', e.message);
+                return null;
+            }
+        }
+
+        async function saveBatchCloud(batch) {
+            if (!supabaseEnabled || !supabaseClient) return;
+            const { error } = await supabaseClient.from('batches').insert([batch]);
+            if (error) console.warn('☁️ 保存失败:', error.message);
+        }
+
+        async function deleteBatchCloud(id) {
+            if (!supabaseEnabled || !supabaseClient) return;
+            const { error } = await supabaseClient.from('batches').delete().eq('id', id);
+            if (error) console.warn('☁️ 删除失败:', error.message);
+        }
+
+        async function clearAllCloud() {
+            if (!supabaseEnabled || !supabaseClient) return;
+            const { error } = await supabaseClient.from('batches').delete().neq('id', '');
+            if (error) console.warn('☁️ 清空失败:', error.message);
+        }
+
+        // ============================================================
+        //  4. 数据聚合（云端优先，回退本地）
+        // ============================================================
+        async function getAllBatches() {
+            if (supabaseEnabled && supabaseClient) {
+                const cloud = await getAllBatchesCloud();
+                if (cloud !== null) return cloud;
+            }
+            return await getAllBatchesLocal();
+        }
+
+        async function saveBatch(batch) {
+            await saveBatchLocal(batch);
+            if (supabaseEnabled && supabaseClient) await saveBatchCloud(batch);
+        }
+
+        async function deleteBatch(id) {
+            await deleteBatchLocal(id);
+            if (supabaseEnabled && supabaseClient) await deleteBatchCloud(id);
+        }
+
+        async function clearAll() {
+            await clearAllLocal();
+            if (supabaseEnabled && supabaseClient) await clearAllCloud();
+        }
+
+        async function replaceAll(newBatches) {
+            await replaceAllLocal(newBatches);
+            if (supabaseEnabled && supabaseClient) {
+                await clearAllCloud();
+                for (let b of newBatches) await saveBatchCloud(b);
+            }
+        }
+
+        // ============================================================
+        //  5. UI 辅助
+        // ============================================================
+        function showToast(msg, dur = 2500) {
+            const toast = document.getElementById('toastMessage');
+            toast.innerText = msg;
+            toast.classList.add('show');
+            clearTimeout(window.toastTimer);
+            window.toastTimer = setTimeout(() => toast.classList.remove('show'), dur);
+        }
+
+        function showLoading(show) {
+            document.getElementById('loadingMsg').style.display = show ? 'block' : 'none';
+        }
+
+        function escapeHtml(str) {
+            if (!str) return '';
+            return str.replace(/[&<>]/g, m => m === '&' ? '&amp;' : m === '<' ? '&lt;' : '&gt;');
+        }
+
+        function updateSyncStatus(status, message) {
+            const dot = document.getElementById('statusDot');
+            const text = document.getElementById('statusText');
+            dot.className = 'status-dot ' + status;
+            const labels = {
+                offline: '未连接',
+                connecting: '连接中…',
+                online: '已连接 ☁️',
+                error: '连接失败'
+            };
+            text.textContent = message || labels[status] || status;
+        }
+
+        // ============================================================
+        //  6. PDF 解析（原版逻辑）
+        // ============================================================
+        pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/2.16.105/pdf.worker.min.js';
+
+        function isCheckboxChecked(rawValue) {
+            if (rawValue === undefined || rawValue === null) return false;
+            if (typeof rawValue === 'boolean') return rawValue;
+            if (typeof rawValue === 'string') {
+                const lower = rawValue.trim().toLowerCase();
+                return lower.includes('yes') || lower.includes('true') || lower.includes('on') ||
+                    lower.includes('checked') || lower.includes('jc');
+            }
+            return false;
+        }
+
+        async function parsePdfForm(file) {
+            const arrayBuffer = await file.arrayBuffer();
+            const pdf = await pdfjsLib.getDocument({ data: arrayBuffer }).promise;
+            let allFields = [];
+            for (let i = 1; i <= pdf.numPages; i++) {
+                const page = await pdf.getPage(i);
+                const annotations = await page.getAnnotations();
+                for (let ann of annotations) {
+                    if (ann.fieldName && ann.fieldValue !== undefined) {
+                        allFields.push({
+                            name: ann.fieldName,
+                            value: ann.fieldValue,
+                            type: ann.fieldType
+                        });
+                    }
+                }
+            }
+            if (allFields.length === 0) {
+                throw new Error('未检测到表单字段，PDF 可能不含交互式表单。');
+            }
+
+            const applyDate = findFieldValue(allFields, 'apply_date');
+            const location = findFieldValue(allFields, 'location');
+
+            const customers = [];
+            for (let idx = 1; idx <= 10; idx++) {
+                const name1 = findFieldValue(allFields, `cus${idx}_name_1`);
+                const name2 = findFieldValue(allFields, `cus${idx}_name_2`);
+                const name3 = findFieldValue(allFields, `cus${idx}_name_3`);
+                const fullName = [name1, name2, name3].filter(v => v && v.trim()).join(' ').trim();
+                const nric = findFieldValue(allFields, `my_id_${idx}`);
+                const phone1 = findFieldValue(allFields, `cus${idx}_phone1`);
+                const phone2 = findFieldValue(allFields, `cus${idx}_phone2`);
+                const card1 = findFieldValue(allFields, `cus${idx}_card1`);
+                const card2 = findFieldValue(allFields, `cus${idx}_card2`);
+                const cardType = [card1, card2].filter(v => v && v.trim()).join(' ').trim();
+
+                if (!fullName && !nric && !phone1 && !phone2 && !cardType) continue;
+
+                const payslipRaw = getRawFieldValue(allFields, `payslip_${idx}`);
+                const epfRaw = getRawFieldValue(allFields, `epf_${idx}`);
+                const bankStmtRaw = getRawFieldValue(allFields, `bank_statement_${idx}`);
+                const incomeTaxRaw = getRawFieldValue(allFields, `income_tax_${idx}`);
+
+                customers.push({
+                    index: idx,
+                    name: fullName || 'Not provided',
+                    nric: nric || '',
+                    phone: [phone1, phone2].filter(v => v && v.trim()).join(', '),
+                    cardType: cardType || 'Not provided',
+                    docs: {
+                        payslip: isCheckboxChecked(payslipRaw),
+                        epf: isCheckboxChecked(epfRaw),
+                        bankStmt: isCheckboxChecked(bankStmtRaw),
+                        incomeTax: isCheckboxChecked(incomeTaxRaw)
+                    },
+                    rawValues: { payslip: payslipRaw, epf: epfRaw, bankStmt: bankStmtRaw, incomeTax: incomeTaxRaw }
+                });
+            }
+            return { applyDate, location, customers };
+        }
+
+        function findFieldValue(fields, fieldName) {
+            const f = fields.find(f => f.name === fieldName);
+            return f ? (f.value || '') : '';
+        }
+
+        function getRawFieldValue(fields, fieldName) {
+            const f = fields.find(f => f.name === fieldName);
+            return f ? f.value : null;
+        }
+
+        // ============================================================
+        //  7. 上传处理
+        // ============================================================
+        async function handleFiles(files) {
+            let addedCount = 0;
+            for (let file of files) {
+                if (!file.name.toLowerCase().endsWith('.pdf')) {
+                    showToast(`⏩ 跳过 ${file.name}: 不是 PDF`, 1500);
+                    continue;
+                }
+                showLoading(true);
+                try {
+                    const existingLocal = await getAllBatchesLocal();
+                    if (existingLocal.some(b => b.file_name === file.name)) {
+                        showToast(`⏩ 跳过重复: ${file.name} (已存在)`, 1500);
+                        continue;
+                    }
+                    const { applyDate, location, customers } = await parsePdfForm(file);
+                    if (customers.length === 0) {
+                        showToast(`⚠️ ${file.name} 中未找到客户数据`, 2000);
+                        continue;
+                    }
+                    const batch = {
+                        id: `batch_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
+                        file_name: file.name,
+                        upload_time: new Date().toISOString(),
+                        metadata: { applyDate, location },
+                        customers: customers
+                    };
+                    await saveBatch(batch);
+                    addedCount++;
+                    showToast(`✅ 已上传: ${file.name} (${customers.length} 位客户)`, 2000);
+                    console.log(`📄 解析 ${file.name}:`, customers.map(c => ({ name: c.name, docs: c.docs })));
+                } catch (err) {
+                    console.error(err);
+                    showToast(`❌ 上传失败 ${file.name}: ${err.message}`, 3000);
+                } finally {
+                    showLoading(false);
+                }
+            }
+            if (addedCount > 0) {
+                // Realtime 会自动刷新，但也手动刷新确保
+                await refreshDisplay();
+            }
+        }
+
+        // ============================================================
+        //  8. 渲染
+        // ============================================================
+        async function refreshDisplay() {
+            const keyword = document.getElementById('globalSearchInput').value.trim();
+            if (keyword) {
+                await performSearch(keyword);
+            } else {
+                await showAllCustomers();
+            }
+        }
+
+        async function showAllCustomers() {
+            const batches = await getAllBatches();
+            const container = document.getElementById('searchResults');
+            if (!batches || batches.length === 0) {
+                container.innerHTML = '<div class="empty-state">📭 暂无数据，请上传 PDF</div>';
+                return;
+            }
+            let allCustomers = [];
+            for (let b of batches) {
+                for (let c of b.customers || []) {
+                    allCustomers.push({ batch: b, customer: c });
+                }
+            }
+            if (allCustomers.length === 0) {
+                container.innerHTML = '<div class="empty-state">📭 未找到有效客户记录</div>';
+                return;
+            }
+            let html =
+                `<div class="result-stats">📋 共 ${allCustomers.length} 位客户，来自 ${batches.length} 个批次</div>`;
+            for (let res of allCustomers) {
+                const c = res.customer;
+                const batch = res.batch;
+                const checkedDocs = [];
+                if (c.docs.payslip) checkedDocs.push('Payslip');
+                if (c.docs.epf) checkedDocs.push('EPF');
+                if (c.docs.bankStmt) checkedDocs.push('Bank Statement');
+                if (c.docs.incomeTax) checkedDocs.push('Income Tax');
+                const docTags = checkedDocs.map(label => `<span class="doc-tag">✔️ ${label}</span>`).join('');
+                const docSection = checkedDocs.length ?
+                    `<div style="margin-top:12px;"><div class="info-label">📄 提交资料</div><div style="display:flex;flex-wrap:wrap;gap:8px;">${docTags}</div></div>` :
+                    `<div style="margin-top:12px;"><div class="info-label">📄 提交资料</div><span style="color:#6b7280;">无勾选</span></div>`;
+
+                html += `
+                    <div class="customer-card">
+                        <div class="customer-header">
+                            <span class="customer-name">${escapeHtml(c.name)}</span>
+                            <span class="batch-source">📁 ${escapeHtml(batch.file_name)}</span>
+                            <button class="delete-batch-btn" data-id="${batch.id}">删除批次</button>
+                        </div>
+                        <div class="info-grid">
+                            <div class="info-item"><span class="info-label">NRIC</span><span>${escapeHtml(c.nric || '—')}</span></div>
+                            <div class="info-item"><span class="info-label">电话</span><span>${escapeHtml(c.phone || '—')}</span></div>
+                            <div class="info-item"><span class="info-label">卡类型</span><span>${escapeHtml(c.cardType || '—')}</span></div>
+                            <div class="info-item"><span class="info-label">申请日期</span><span>${escapeHtml(batch.metadata?.applyDate || '—')}</span></div>
+                            <div class="info-item"><span class="info-label">地点</span><span>${escapeHtml(batch.metadata?.location || '—')}</span></div>
+                        </div>
+                        ${docSection}
+                    </div>
+                `;
+            }
+            container.innerHTML = html;
+            attachDeleteEvents();
+        }
+
+        async function performSearch(keyword) {
+            const keywordLower = keyword.trim().toLowerCase();
+            if (!keywordLower) { showAllCustomers(); return; }
+            const batches = await getAllBatches();
+            if (!batches || batches.length === 0) {
+                document.getElementById('searchResults').innerHTML = '<div class="empty-state">📭 无数据</div>';
+                return;
+            }
+            const results = [];
+            for (let batch of batches) {
+                for (let cust of batch.customers || []) {
+                    if (cust.name.toLowerCase().includes(keywordLower) ||
+                        cust.nric.toLowerCase().includes(keywordLower) ||
+                        cust.phone.toLowerCase().includes(keywordLower) ||
+                        cust.cardType.toLowerCase().includes(keywordLower)) {
+                        results.push({ batch, customer: cust });
+                    }
+                }
+            }
+            if (results.length === 0) {
+                document.getElementById('searchResults').innerHTML =
+                    `<div class="empty-state">😞 未找到匹配 "${escapeHtml(keyword)}" 的客户</div>`;
+                return;
+            }
+            let html = `<div class="result-stats">🔍 找到 ${results.length} 条匹配记录</div>`;
+            for (let res of results) {
+                const c = res.customer;
+                const batch = res.batch;
+                const checkedDocs = [];
+                if (c.docs.payslip) checkedDocs.push('Payslip');
+                if (c.docs.epf) checkedDocs.push('EPF');
+                if (c.docs.bankStmt) checkedDocs.push('Bank Statement');
+                if (c.docs.incomeTax) checkedDocs.push('Income Tax');
+                const docTags = checkedDocs.map(label => `<span class="doc-tag">✔️ ${label}</span>`).join('');
+                const docSection = checkedDocs.length ?
+                    `<div style="margin-top:12px;"><div class="info-label">📄 提交资料</div><div style="display:flex;flex-wrap:wrap;gap:8px;">${docTags}</div></div>` :
+                    `<div style="margin-top:12px;"><div class="info-label">📄 提交资料</div><span style="color:#6b7280;">无勾选</span></div>`;
+
+                const highlight = (text) => {
+                    if (!keywordLower) return escapeHtml(text);
+                    const regex = new RegExp(`(${keywordLower.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')})`, 'gi');
+                    return escapeHtml(text).replace(regex, `<span class="highlight">$1</span>`);
+                };
+
+                html += `
+                    <div class="customer-card">
+                        <div class="customer-header">
+                            <span class="customer-name">${highlight(c.name)}</span>
+                            <span class="batch-source">📁 ${escapeHtml(batch.file_name)}</span>
+                            <button class="delete-batch-btn" data-id="${batch.id}">删除批次</button>
+                        </div>
+                        <div class="info-grid">
+                            <div class="info-item"><span class="info-label">NRIC</span><span>${highlight(c.nric || '—')}</span></div>
+                            <div class="info-item"><span class="info-label">电话</span><span>${highlight(c.phone || '—')}</span></div>
+                            <div class="info-item"><span class="info-label">卡类型</span><span>${highlight(c.cardType || '—')}</span></div>
+                            <div class="info-item"><span class="info-label">申请日期</span><span>${escapeHtml(batch.metadata?.applyDate || '—')}</span></div>
+                            <div class="info-item"><span class="info-label">地点</span><span>${escapeHtml(batch.metadata?.location || '—')}</span></div>
+                        </div>
+                        ${docSection}
+                    </div>
+                `;
+            }
+            document.getElementById('searchResults').innerHTML = html;
+            attachDeleteEvents();
+        }
+
+        function attachDeleteEvents() {
+            document.querySelectorAll('.delete-batch-btn').forEach(btn => {
+                btn.addEventListener('click', async (e) => {
+                    e.stopPropagation();
+                    const id = btn.dataset.id;
+                    if (confirm('确认删除此批次吗？（本地 + 云端同时删除）')) {
+                        try {
+                            await deleteBatch(id);
+                            await refreshDisplay();
+                            showToast('批次已删除', 1500);
+                        } catch (err) {
+                            showToast('删除失败: ' + err.message, 3000);
+                        }
+                    }
+                });
+            });
+        }
+
+        // ============================================================
+        //  9. 导入 / 导出 / 清空
+        // ============================================================
+        async function exportData() {
+            const batches = await getAllBatches();
+            if (!batches || batches.length === 0) { showToast('没有数据可导出', 2000); return; }
+            const dataStr = JSON.stringify(batches, null, 2);
+            const blob = new Blob([dataStr], { type: 'application/json' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `kdd_backup_${new Date().toISOString().slice(0,19)}.json`;
+            a.click();
+            URL.revokeObjectURL(url);
+            showToast('✅ 数据导出成功', 2000);
+        }
+
+        function importData() {
+            document.getElementById('importFileInput').click();
+        }
+
+        async function handleImportFile(file) {
+            if (!file.name.endsWith('.json')) { showToast('请选择 JSON 文件', 2000); return; }
+            const reader = new FileReader();
+            reader.onload = async (e) => {
+                try {
+                    const importedBatches = JSON.parse(e.target.result);
+                    if (!Array.isArray(importedBatches)) throw new Error('格式无效');
+                    for (let batch of importedBatches) {
+                        if (!batch.id || !batch.file_name || !batch.customers) throw new Error('缺少必要字段');
+                    }
+                    await replaceAll(importedBatches);
+                    showToast(`✅ 成功导入 ${importedBatches.length} 个批次`, 2000);
+                    await refreshDisplay();
+                } catch (err) {
+                    showToast('导入失败: ' + err.message, 3000);
+                }
+            };
+            reader.readAsText(file);
+        }
+
+        async function clearAllData() {
+            if (confirm('⚠️ 确认永久删除所有数据（本地 + 云端）吗？')) {
+                try {
+                    await clearAll();
+                    document.getElementById('searchResults').innerHTML = '<div class="empty-state">所有数据已清空</div>';
+                    document.getElementById('globalSearchInput').value = '';
+                    showToast('所有数据已清空', 2000);
+                } catch (err) {
+                    showToast('清空失败: ' + err.message, 3000);
+                }
+            }
+        }
+
+        // ============================================================
+        //  10. Supabase 连接 + Realtime 订阅
+        // ============================================================
+        async function initSupabase() {
+            try {
+                if (typeof window.supabase === 'undefined') {
+                    throw new Error('Supabase 库未加载');
+                }
+                supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON);
+                supabaseEnabled = true;
+                updateSyncStatus('online', '已连接 ☁️');
+
+                // 设置 Realtime 订阅
+                if (realtimeChannel) {
+                    try { await supabaseClient.removeChannel(realtimeChannel); } catch (e) {}
+                }
+                realtimeChannel = supabaseClient.channel('kdd-realtime')
+                    .on('postgres_changes', {
+                        event: '*',
+                        schema: 'public',
+                        table: 'batches'
+                    }, () => {
+                        console.log('📡 云端数据变化，自动刷新');
+                        const keyword = document.getElementById('globalSearchInput').value.trim();
+                        if (keyword) {
+                            performSearch(keyword);
+                        } else {
+                            showAllCustomers();
+                        }
+                        showToast('🔄 数据已同步更新', 1500);
+                    })
+                    .subscribe((status) => {
+                        if (status === 'SUBSCRIBED') {
+                            console.log('📡 Realtime 订阅成功');
+                        }
+                    });
+
+                // 加载数据
+                await refreshDisplay();
+                showToast('✅ 已连接云端，实时同步已启用', 2500);
+                return true;
+            } catch (e) {
+                console.error('Supabase 初始化失败:', e);
+                supabaseEnabled = false;
+                supabaseClient = null;
+                updateSyncStatus('error', '连接失败: ' + e.message);
+                showToast('⚠️ 云端连接失败，仅使用本地数据', 3000);
+                await refreshDisplay();
+                return false;
+            }
+        }
+
+        // ============================================================
+        //  11. 启动
+        // ============================================================
+        (async function bootstrap() {
+            await openDB();
+            // 立即显示本地数据（快速）
+            await showAllCustomers();
+            // 再尝试连接云端
+            await initSupabase();
+
+            // 事件绑定
+            document.getElementById('fileInput').addEventListener('change', async (e) => {
+                if (e.target.files.length) {
+                    await handleFiles(Array.from(e.target.files));
+                    e.target.value = '';
+                }
+            });
+            document.getElementById('clearAllBtn').addEventListener('click', clearAllData);
+            document.getElementById('exportBtn').addEventListener('click', exportData);
+            document.getElementById('importBtn').addEventListener('click', importData);
+            document.getElementById('importFileInput').addEventListener('change', async (e) => {
+                if (e.target.files.length) {
+                    await handleImportFile(e.target.files[0]);
+                    e.target.value = '';
+                }
+            });
+            document.getElementById('searchBtn').addEventListener('click', () => {
+                performSearch(document.getElementById('globalSearchInput').value);
+            });
+            document.getElementById('resetBtn').addEventListener('click', () => {
+                document.getElementById('globalSearchInput').value = '';
+                showAllCustomers();
+            });
+            document.getElementById('refreshBtn').addEventListener('click', async () => {
+                await refreshDisplay();
+                showToast('🔄 已手动刷新', 1500);
+            });
+            document.getElementById('globalSearchInput').addEventListener('keypress', (e) => {
+                if (e.key === 'Enter') performSearch(e.target.value);
+            });
+
+            // 拖拽上传
+            const dropArea = document.getElementById('dropArea');
+            dropArea.addEventListener('dragover', (e) => {
+                e.preventDefault();
+                dropArea.style.background = '#2d3a5e';
+            });
+            dropArea.addEventListener('dragleave', () => {
+                dropArea.style.background = '#1e293b';
+            });
+            dropArea.addEventListener('drop', async (e) => {
+                e.preventDefault();
+                dropArea.style.background = '#1e293b';
+                const files = e.dataTransfer.files;
+                if (files.length) await handleFiles(Array.from(files));
+            });
+
+            console.log('🚀 KDD 无密码实时同步版已启动');
+        })();
+    </script>
+</body>
+</html>
